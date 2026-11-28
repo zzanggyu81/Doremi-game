@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#2a1a10" />
-<meta name="description" content="목소리 높낮이로 도레미 구멍을 통과하는 음정 게임" />
+<meta name="description" content="목소리 높낮이로 도레미 구멍을 통과하는 음정 게임, 그리고 Hug me 노래방" />
 <title>도레미 음정 게임 🎤</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23ff9a45'/%3E%3Ccircle cx='23' cy='27' r='6' fill='%23fff'/%3E%3Ccircle cx='41' cy='27' r='6' fill='%23fff'/%3E%3Ccircle cx='23' cy='28' r='3' fill='%233a1d08'/%3E%3Ccircle cx='41' cy='28' r='3' fill='%233a1d08'/%3E%3Cpath d='M22 41q10 8 20 0' stroke='%235a2a08' stroke-width='3.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
 <link rel="stylesheet" href="css/style.css" />
@@ -36,12 +36,25 @@
   <section id="screen-start" class="screen">
     <div class="start-wrap">
       <header class="hero">
-        <div class="hero-badge">🎤 도레미 음정 게임</div>
-        <h1>목소리로<br /><span>구멍을 통과해!</span></h1>
-        <p class="hero-sub">구멍에 적힌 계이름을 내면 공이 그 높이로 떠올라요.</p>
+        <div class="hero-badge">🎤 목소리로 노는 방</div>
+        <h1>목소리로<br /><span>놀아 볼래?</span></h1>
+        <p class="hero-sub">구멍을 통과하는 음정 게임, 그리고 내 노래 부르기.</p>
       </header>
 
-      <div class="card">
+      <div class="mode-select" id="mode-select" role="tablist" aria-label="게임 선택">
+        <button class="mode-card" data-mode="doremi" role="tab" aria-pressed="true">
+          <span class="mode-emoji">🕳️</span>
+          <span class="mode-title">도레미 게임</span>
+          <span class="mode-desc">목소리로 구멍 통과</span>
+        </button>
+        <button class="mode-card" data-mode="karaoke" role="tab" aria-pressed="false">
+          <span class="mode-emoji">🎤</span>
+          <span class="mode-title">Hug me 노래방</span>
+          <span class="mode-desc">가사 보고 점수 받기</span>
+        </button>
+      </div>
+
+      <div class="card" id="panel-doremi">
         <div class="how">
           <div class="how-row"><span>🎤</span><p>낮게~ 높게~ 소리 내면 공이 따라 움직여요</p></div>
           <div class="how-row"><span>🕳️</span><p>구멍의 <b>Sol</b>을 정확히 내면 <b>정확 보너스</b></p></div>
@@ -114,6 +127,43 @@
         <p class="start-msg hidden" id="start-msg"></p>
         <p class="fine">무리하지 말고 편한 음으로 ’아~’ · 소리는 기기 밖으로 나가지 않아요</p>
       </div>
+
+      <!-- 🎤 노래방 모드 -->
+      <div class="card karaoke-intro hidden" id="panel-karaoke">
+        <div class="song">
+          <div class="song-art" aria-hidden="true">
+            <span class="song-art-disc"></span>
+            <span class="song-art-emoji">🎧</span>
+          </div>
+          <div class="song-meta">
+            <div class="song-kicker">민규 자작곡</div>
+            <h2 class="song-title">Hug me</h2>
+            <p class="song-sub">괜찮아, 괜찮아 (리믹스) · 3분 52초</p>
+          </div>
+        </div>
+
+        <div class="how">
+          <div class="how-row"><span>📝</span><p>가사가 <b>노래에 맞춰</b> 넘어가요</p></div>
+          <div class="how-row"><span>🎙️</span><p>보컬 줄이기로 <b>MR처럼</b> 부를 수 있어요</p></div>
+          <div class="how-row"><span>💯</span><p>음정·박자로 <b>100점 만점</b> 점수를 매겨요</p></div>
+        </div>
+
+        <button class="switch-row" id="k-intro-mr" aria-pressed="false" role="switch">
+          <span class="switch-copy">
+            <span class="switch-title">🎙️ 보컬 줄이기 (MR)</span>
+            <span class="switch-desc">가운데 보컬만 살짝 줄여요 · 부르는 중에도 바꿀 수 있어요</span>
+          </span>
+          <span class="switch" aria-hidden="true"><span class="knob"></span></span>
+        </button>
+
+        <div class="best-row">
+          <span>노래방 최고 점수</span><b id="k-best-start">아직 없음</b>
+        </div>
+
+        <button class="btn-primary" id="k-start">마이크 켜고 노래하기</button>
+        <p class="start-msg hidden" id="k-start-msg"></p>
+        <p class="fine">이어폰을 끼면 보컬 줄이기(MR)가 훨씬 잘 들려요</p>
+      </div>
     </div>
   </section>
 
@@ -148,10 +198,85 @@
       </div>
     </div>
   </section>
+
+  <!-- 🎤 노래방 -->
+  <section id="screen-karaoke" class="screen kscreen hidden">
+    <div class="k-top">
+      <button class="icon-btn" id="k-home" aria-label="홈으로">←</button>
+      <div class="k-title">
+        <b>Hug me</b>
+        <span>민규 · 자작곡</span>
+      </div>
+      <button class="pill-btn" id="k-mr" aria-pressed="false" aria-label="보컬 줄이기 전환">🎙️ 원곡</button>
+      <button class="icon-btn" id="k-pause" aria-label="일시정지">❚❚</button>
+    </div>
+
+    <div class="k-lyrics" id="k-lyrics">
+      <p class="k-line prev" id="k-prev"></p>
+      <p class="k-line cur" id="k-cur">잠시 후 시작해요</p>
+      <p class="k-line next" id="k-next"></p>
+    </div>
+
+    <div class="k-now">
+      <span class="k-now-note" id="k-note">—</span>
+      <span class="k-now-tip" id="k-tip">마이크를 켜고 준비해요</span>
+      <span class="k-now-cents" id="k-cents"></span>
+    </div>
+
+    <div class="k-lane-wrap">
+      <canvas id="k-lane"></canvas>
+    </div>
+
+    <div class="k-progress">
+      <canvas id="k-wave" class="k-wave"></canvas>
+      <div class="k-bar"><span id="k-fill"></span></div>
+      <div class="k-time"><span id="k-time">0:00</span><span id="k-dur">3:52</span></div>
+    </div>
+
+    <div class="k-bottom">
+      <button class="btn-ghost" id="k-finish">채점하고 끝내기</button>
+    </div>
+
+    <div class="k-count hidden" id="k-count"><span id="k-count-num">3</span></div>
+  </section>
+
+  <!-- 노래방 점수 -->
+  <section id="screen-k-score" class="screen overlay hidden">
+    <div class="over-wrap">
+      <div class="card over-card k-score-card">
+        <div class="k-grade" id="ks-grade">A</div>
+        <div class="over-score"><span id="ks-score">0</span><small>점</small></div>
+        <p class="k-comment" id="ks-comment"></p>
+        <div class="stats">
+          <div class="stat"><span id="ks-pitch">0</span><small>음정 %</small></div>
+          <div class="stat"><span id="ks-part">0</span><small>참여 %</small></div>
+          <div class="stat"><span id="ks-rhythm">0</span><small>박자 %</small></div>
+        </div>
+        <div class="best-row">
+          <span>노래방 최고 점수</span><b id="ks-best">0</b>
+        </div>
+        <button class="btn-primary" id="ks-again">한 번 더</button>
+        <button class="btn-ghost" id="ks-home">처음으로</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 노래방 일시정지 -->
+  <section id="screen-k-pause" class="screen overlay hidden">
+    <div class="over-wrap">
+      <div class="card over-card small">
+        <h2 class="over-title">잠깐 쉬는 중</h2>
+        <p class="pause-sub">숨 고르고 다시 이어서 불러요</p>
+        <button class="btn-primary" id="k-resume">계속 부르기</button>
+        <button class="btn-ghost" id="k-quit">그만하기</button>
+      </div>
+    </div>
+  </section>
 </div>
 
 <script src="js/pitch.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/game.js"></script>
+<script src="js/karaoke.js"></script>
 </body>
 </html>
