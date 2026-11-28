@@ -1,4 +1,4 @@
-/* 🎤 Hug me 노래방 — 가사 싱크 · 실시간 음정 트랙 · 보컬 줄이기(MR) · 100점 채점 */
+/* 🎤 Hug me 노래방 — 가사 싱크 · 자막 색 채우기 · 실시간 음정 트랙 · MR(반주)/원곡 전환 · 100점 채점 */
 (function (global) {
   'use strict';
 
@@ -7,6 +7,7 @@
 
   var BEST_KEY = 'doremi.karaoke.best.v1';
   var MODE_KEY = 'doremi.mode.v1';
+  var MR_KEY = 'doremi.karaoke.mr.v1';
   var VIEW = 7.2;          // 가로로 보이는 초
   var CURSOR = 0.33;       // 커서 위치(비율)
 
@@ -69,11 +70,13 @@
   var K = {
     phase: 'idle',        // idle | loading | playing | paused | over
     data: null,
-    audio: null,
+    audio: null,          // 원곡(보컬 포함)
+    mr: null,             // MR 반주 트랙
     ctx: null,
     N: null,
-    mrOn: false,
-    ready: null,          // JSON 로딩 약속
+    mrOn: true,           // 노래방 기본은 MR 반주
+    mrFailed: false,
+    ready: null,
     mode: 'doremi',
     best: 0,
     lo: 54, hi: 76,
@@ -86,7 +89,9 @@
     offsets: [],
     live: { midi: null, cents: null, acc: 0, voiced: false, note: null },
     st: null,
-    waveReady: false
+    waveReady: false,
+    lyricIdx: -2,
+    chars: null
   };
 
   /* ---------------- 저장 ---------------- */
@@ -99,8 +104,58 @@
   function saveBest(v) {
     try { localStorage.setItem(BEST_KEY, String(v)); } catch (e) {}
   }
+  function loadMROn() {
+    try {
+      var v = localStorage.getItem(MR_KEY);
+      return v == null ? true : v === '1';
+    } catch (e) { return true; }
+  }
+  function saveMROn(v) {
+    try { localStorage.setItem(MR_KEY, v ? '1' : '0'); } catch (e) {}
+  }
 
   /* ---------------- 음원/데이터 로딩 ---------------- */
+  function makeAudio(src, id) {
+    var a = document.createElement('audio');
+    a.id = id;
+    a.preload = 'auto';
+    a.setAttribute('playsinline', '');
+    a.setAttribute('webkit-playsinline', '');
+    a.src = src;
+    a.style.position = 'fixed';
+    a.style.left = '-9999px';
+    a.style.top = '0';
+    a.style.width = '1px';
+    a.style.height = '1px';
+    a.style.opacity = '0';
+    a.style.pointerEvents = 'none';
+    document.body.appendChild(a);
+    return a;
+  }
+
+  function waitReady(a, ms) {
+    return new Promise(function (res) {
+      if (!a) return res(false);
+      if (a.readyState >= 2) return res(true);
+      var done = false;
+      function finish(v) {
+        if (done) return;
+        done = true;
+        a.removeEventListener('canplay', onOk);
+        a.removeEventListener('loadeddata', onOk);
+        a.removeEventListener('error', onErr);
+        res(v);
+      }
+      function onOk() { finish(true); }
+      function onErr() { finish(false); }
+      a.addEventListener('canplay', onOk);
+      a.addEventListener('loadeddata', onOk);
+      a.addEventListener('error', onErr);
+      setTimeout(function () { finish(a.readyState >= 1); }, ms || 10000);
+      try { a.load(); } catch (e) {}
+    });
+  }
+
   function ensureLoaded() {
     if (K.ready) return K.ready;
     K.ready = fetch('assets/hug-me-melody.json', { cache: 'force-cache' })
@@ -114,29 +169,18 @@
         d.notes.forEach(function (n) { if (n[2] < lo) lo = n[2]; if (n[2] > hi) hi = n[2]; });
         K.lo = Math.max(45, lo - 1);
         K.hi = Math.min(88, hi + 2);
-        var a = document.createElement('audio');
-        a.id = 'karaoke-audio';
-        a.preload = 'metadata';
-        a.setAttribute('playsinline', '');
-        a.setAttribute('webkit-playsinline', '');
-        a.src = d.audio || 'assets/hug-me.mp3';
-        a.style.position = 'fixed';
-        a.style.left = '-9999px';
-        a.style.top = '0';
-        a.style.width = '1px';
-        a.style.height = '1px';
-        document.body.appendChild(a);
-        K.audio = a;
-        el.dur.textContent = fmt(d.duration);
-        return new Promise(function (res) {
-          var done = false;
-          function ok() { if (!done) { done = true; res(); } }
-          a.addEventListener('canplay', ok);
-          a.addEventListener('loadedmetadata', ok);
-          a.addEventListener('error', function () { ok(); K.audioError = true; });
-          setTimeout(ok, 12000);
-          a.load();
+
+        K.audio = makeAudio(d.audio || 'assets/hug-me.mp3', 'karaoke-audio');
+        K.mr = makeAudio(d.mr || 'assets/hug-me-mr.mp3', 'karaoke-mr');
+        K.audio.addEventListener('error', function () { K.audioError = true; });
+        K.mr.addEventListener('error', function () {
+          K.mrFailed = true;
+          if (K.mrOn) setMR(false, true);
+          showKaraokeError('MR 음원을 불러오지 못해 원곡으로 재생해요.');
         });
+
+        el.dur.textContent = fmt(d.duration);
+        return waitReady(K.audio, 12000);
       })
       .then(function () {
         drawWave();
@@ -144,67 +188,100 @@
     return K.ready;
   }
 
-  /* ---------------- 오디오 그래프 (원곡 ↔ 보컬 줄이기) ---------------- */
+  /* ---------------- 오디오 그래프 (MR ↔ 원곡 동기화) ---------------- */
+  function ramp(g, v, t, sec) {
+    try {
+      if (g.cancelScheduledValues) g.cancelScheduledValues(t);
+      if (g.setTargetAtTime) g.setTargetAtTime(v, t, Math.max(0.008, (sec || 0.05) / 3));
+      else g.value = v;
+    } catch (e) { g.value = v; }
+  }
+
   function buildGraph() {
     if (K.N) return K.N;
     var ctx = AU.ensure();
     if (!ctx) throw new Error('no-ctx');
     K.ctx = ctx;
-    var src = ctx.createMediaElementSource(K.audio);
-    var split = ctx.createChannelSplitter(2);
-    var merge = ctx.createChannelMerger(2);
-    var gL = ctx.createGain(); gL.gain.value = 1;
-    var gR = ctx.createGain(); gR.gain.value = 1;
-    var m0 = ctx.createGain(); m0.gain.value = 0.5;
-    var m1 = ctx.createGain(); m1.gain.value = 0.5;
-    var mid = ctx.createGain(); mid.gain.value = 1;
-    var hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 220; hp.Q.value = 0.6;
-    var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4500; lp.Q.value = 0.6;
-    var mr = ctx.createGain(); mr.gain.value = K.mrOn ? 1 : 0;
-    var inv = ctx.createGain(); inv.gain.value = -1;
+    var srcO = ctx.createMediaElementSource(K.audio);
+    var srcM = ctx.createMediaElementSource(K.mr);
+    var gO = ctx.createGain(); gO.gain.value = K.mrOn ? 0 : 1;
+    var gM = ctx.createGain(); gM.gain.value = K.mrOn ? 1 : 0;
     var master = ctx.createGain(); master.gain.value = 0.95;
-
-    src.connect(split);
-    split.connect(gL, 0);
-    split.connect(gR, 1);
-    gL.connect(merge, 0, 0);
-    gR.connect(merge, 0, 1);
-    // 가운데(Mid) 성분만 뽑아 보컬 대역을 양쪽에서 빼면, Side(반주)는 그대로 남는다
-    split.connect(m0, 0);
-    split.connect(m1, 1);
-    m0.connect(mid);
-    m1.connect(mid);
-    mid.connect(hp);
-    hp.connect(lp);
-    lp.connect(mr);
-    mr.connect(inv);
-    inv.connect(merge, 0, 0);
-    inv.connect(merge, 0, 1);
-    merge.connect(master);
+    srcO.connect(gO); gO.connect(master);
+    srcM.connect(gM); gM.connect(master);
     master.connect(ctx.destination);
-
-    K.N = { src: src, split: split, merge: merge, gL: gL, gR: gR, mid: mid, hp: hp, lp: lp, mr: mr, inv: inv, master: master };
+    K.N = { srcO: srcO, srcM: srcM, gO: gO, gM: gM, master: master };
     return K.N;
   }
 
+  function leadEl() {
+    if (K.mrOn && K.mr && !K.mrFailed) return K.mr;
+    return K.audio;
+  }
+  function followEl() {
+    var l = leadEl();
+    if (!l) return null;
+    return l === K.mr ? K.audio : K.mr;
+  }
+
+  function syncTracks(force) {
+    var l = leadEl(), f = followEl();
+    if (!l || !f) return;
+    if (!f.readyState) return;
+    try {
+      if (force || Math.abs(f.currentTime - l.currentTime) > 0.12) {
+        f.currentTime = l.currentTime;
+      }
+    } catch (e) {}
+  }
+
+  function playAll() {
+    var l = leadEl();
+    if (!l) return;
+    syncTracks(true);
+    [l, followEl()].forEach(function (a) {
+      if (!a) return;
+      if (a === K.mr && K.mrFailed) return;
+      var p = a.play();
+      if (p && p.catch) p.catch(function () {});
+    });
+  }
+
+  function pauseAll() {
+    [K.audio, K.mr].forEach(function (a) { if (a) { try { a.pause(); } catch (e) {} } });
+  }
+
+  function seekAll(t) {
+    [K.audio, K.mr].forEach(function (a) {
+      if (!a) return;
+      try { a.currentTime = clamp(t, 0, isFinite(a.duration) ? a.duration : t); } catch (e) {}
+    });
+  }
+
   function setMR(on, silent) {
+    if (on && K.mrFailed) on = false;
+    var changed = K.mrOn !== !!on;
     K.mrOn = !!on;
+    if (changed) saveMROn(K.mrOn);
     if (K.N && K.ctx) {
       var t = K.ctx.currentTime;
-      var g = K.N.mr.gain;
-      try {
-        if (g.cancelScheduledValues) g.cancelScheduledValues(t);
-        if (g.setTargetAtTime) g.setTargetAtTime(on ? 1 : 0, t, 0.03);
-        else g.value = on ? 1 : 0;
-      } catch (e) { g.value = on ? 1 : 0; }
-      var mg = K.N.master.gain;
-      try { mg.setTargetAtTime(on ? 1.04 : 0.95, t, 0.04); } catch (e) {}
+      ramp(K.N.gM.gain, K.mrOn ? 1 : 0, t, 0.05);
+      ramp(K.N.gO.gain, K.mrOn ? 0 : 1, t, 0.05);
+      if (changed && K.phase === 'playing') {
+        syncTracks(true);
+        var l = leadEl();
+        if (l && l.paused) { var p = l.play(); if (p && p.catch) p.catch(function () {}); }
+      }
     }
     [el.mrBtn, el.introMR].forEach(function (b) {
-      if (b) b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (b) b.setAttribute('aria-pressed', K.mrOn ? 'true' : 'false');
     });
-    if (el.mrBtn) el.mrBtn.textContent = on ? '🎙️ 보컬 줄임' : '🎙️ 원곡';
-    if (!silent && AU.blip) AU.blip(on ? 760 : 520, 0.05, 0.045);
+    if (el.mrBtn) {
+      el.mrBtn.textContent = K.mrOn ? '🎧 MR' : '🎙️ 원곡';
+      el.mrBtn.setAttribute('aria-label', K.mrOn ? 'MR 반주 재생 중 · 원곡으로 바꾸기' : '원곡 재생 중 · MR 반주로 바꾸기');
+      el.mrBtn.classList.toggle('off', !K.mrOn);
+    }
+    if (!silent && AU.blip) AU.blip(K.mrOn ? 760 : 520, 0.05, 0.045);
   }
 
   /* ---------------- 모드 선택 ---------------- */
@@ -239,6 +316,7 @@
     hide(el.kStartMsg);
     el.kStart.disabled = true;
     el.kStart.textContent = '준비 중…';
+    K.phase = 'loading';
 
     // 클릭(사용자 제스처) 안에서 오디오 컨텍스트를 깨우고 재생 잠금을 풀어 둔다
     var ctx = AU.ensure();
@@ -248,10 +326,23 @@
     chain.then(function () {
       if (!K.audio) throw new Error('audio');
       buildGraph();
+      var lead = leadEl();
+      return waitReady(lead, 10000).then(function (ok) {
+        if (ok) return true;
+        if (lead === K.mr) {           // MR이 안 열리면 원곡으로 자동 전환
+          K.mrFailed = true;
+          setMR(false, true);
+          return waitReady(K.audio, 10000);
+        }
+        return false;
+      });
+    }).then(function (ok) {
+      if (!ok) throw new Error('음원을 불러오지 못했어요. 네트워크를 확인해 주세요.');
       // 잠금 해제용 짧은 재생 → 바로 멈추고 처음부터
-      return K.audio.play().then(function () {
-        K.audio.pause();
-        K.audio.currentTime = 0;
+      var l = leadEl();
+      return l.play().then(function () {
+        l.pause();
+        l.currentTime = 0;
       }).catch(function () { /* 자동재생 차단은 아래 실제 재생에서 다시 시도 */ });
     }).then(function () {
       return AU.startMic();
@@ -266,8 +357,8 @@
       }
       resetRun();
       openScreen();
-      var p = K.audio.play();
-      if (p && p.catch) p.catch(function () { /* 재생 실패 시 화면은 유지 */ });
+      seekAll(0);
+      playAll();
       K.phase = 'playing';
     }).catch(function (e) {
       if (e && e.message && e.message.length > 6 && !/audio|no-ctx/.test(e.message)) showKaraokeError(e.message);
@@ -285,6 +376,8 @@
     K.offsets = [];
     K.idx = 0;
     K.ly = 0;
+    K.lyricIdx = -2;
+    K.chars = null;
     judged = 0;
     K.lastTs = 0;
     K.st = {
@@ -297,7 +390,7 @@
   }
 
   function openScreen() {
-    show(K_el_screen());
+    show(el.screen);
     hide(el.scoreScreen);
     hide(el.pauseScreen);
     hide(el.startScreen);
@@ -306,11 +399,11 @@
     updateProgress(0);
     requestAnimationFrame(function () { resizeLane(); drawLane(K.audio ? K.audio.currentTime : 0, { voiced: false }); });
   }
-  function K_el_screen() { return el.screen; }
 
   function closeToHome() {
     K.phase = 'idle';
-    try { if (K.audio) { K.audio.pause(); K.audio.currentTime = 0; } } catch (e) {}
+    pauseAll();
+    seekAll(0);
     if (AU.stopMic) AU.stopMic();
     hide(el.screen);
     hide(el.scoreScreen);
@@ -445,24 +538,83 @@
     void pitch; void part;
   }
 
-  function updateLyrics(t) {
-    if (!K.data) return;
+  /* ---------------- 가사 (줄 넘김 + 박자에 맞춘 색 채우기) ---------------- */
+  function setIntroLine(text) {
+    if (K.lyricIdx === -1 && el.cur.textContent === text) return;
+    K.lyricIdx = -1;
+    K.chars = null;
+    el.cur.className = 'k-line cur intro';
+    el.cur.textContent = text || '♪ 간주 중';
+  }
+
+  function buildSweepLine(text) {
+    K.chars = [];
+    el.cur.className = 'k-line cur';
+    el.cur.textContent = '';
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < text.length; i++) {
+      var c = text.charAt(i);
+      if (c === ' ') {
+        frag.appendChild(document.createTextNode(' '));
+        K.chars.push(null);
+        continue;
+      }
+      var s = document.createElement('span');
+      s.className = 'ch';
+      s.textContent = c;
+      s.style.setProperty('--f', '0%');
+      s._f = 0;
+      frag.appendChild(s);
+      K.chars.push(s);
+    }
+    el.cur.appendChild(frag);
+  }
+
+  function applySweep(p) {
+    var ch = K.chars;
+    if (!ch || !ch.length) return;
+    var n = ch.length, q = clamp(p, 0, 1) * n;
+    for (var i = 0; i < n; i++) {
+      var s = ch[i];
+      if (!s) continue;
+      var pct = Math.round(clamp(q - i, 0, 1) * 100);
+      if (s._f !== pct) {
+        s._f = pct;
+        s.style.setProperty('--f', pct + '%');
+        if (pct >= 100) s.classList.add('lit'); else s.classList.remove('lit');
+      }
+    }
+  }
+
+  function leadingLine(t) {
     var L = K.data.lyrics;
+    if (!L || !L.length) return -1;
     var i = -1;
     for (var k = 0; k < L.length; k++) {
-      if (L[k].start <= t + 0.3) i = k; else break;
+      if (L[k].start <= t + 0.15) i = k; else break;
     }
+    return i;
+  }
+
+  function updateLyrics(t) {
+    if (!K.data || !K.data.lyrics || !el.cur) return;
+    var L = K.data.lyrics;
+    var i = leadingLine(t);
     if (i < 0) {
+      setIntroLine(L[0] ? '♪ 간주 중 · 첫 가사: ' + L[0].text : '♪ 간주 중');
       el.prev.textContent = '';
-      el.cur.textContent = '🎵';
-      el.cur.classList.add('dim');
-      el.next.textContent = L[0].text;
-    } else {
+      el.next.textContent = '';
+      return;
+    }
+    var line = L[i];
+    if (K.lyricIdx !== i) {
+      buildSweepLine(line.text);
+      K.lyricIdx = i;
       el.prev.textContent = i > 0 ? L[i - 1].text : '';
-      el.cur.textContent = L[i].text;
-      el.cur.classList.remove('dim');
       el.next.textContent = i + 1 < L.length ? L[i + 1].text : '';
     }
+    var dur = Math.max(0.35, (line.end || line.start + 2) - line.start);
+    applySweep(clamp((t - line.start) / dur, 0, 1));
   }
 
   function updateProgress(t) {
@@ -478,7 +630,7 @@
     var r = el.lane.getBoundingClientRect();
     var dpr = Math.min(2.5, global.devicePixelRatio || 1);
     K.laneW = Math.max(200, r.width);
-    K.laneH = Math.max(120, r.height);
+    K.laneH = Math.max(90, r.height);
     K.dpr = dpr;
     el.lane.width = Math.round(K.laneW * dpr);
     el.lane.height = Math.round(K.laneH * dpr);
@@ -672,13 +824,28 @@
   /* ---------------- 루프 ---------------- */
   function loop(ts) {
     requestAnimationFrame(loop);
-    if (!K.data) return;
-    if (K.phase !== 'playing') return;
+    if (!K.data || K.phase !== 'playing') return;
+    // 한 프레임에서 예외가 나도 가사·노래가 멈추지 않도록 감싼다
+    try { frame(ts); } catch (e) {
+      if (!K._frameErr) { K._frameErr = true; if (global.console) console.warn('karaoke frame error', e); }
+    }
+  }
+
+  function frame(ts) {
     if (!K.lastTs) K.lastTs = ts;
     var dt = clamp((ts - K.lastTs) / 1000, 0.001, 0.12);
     K.lastTs = ts;
 
-    var t = K.audio ? K.audio.currentTime : 0;
+    // MR과 원곡 재생 위치를 계속 맞춰 둔다 (전환해도 어긋나지 않게)
+    var lead = leadEl(), fol = followEl();
+    if (lead && fol && fol.readyState >= 2) {
+      if (!lead.paused && fol.paused) { var pp = fol.play(); if (pp && pp.catch) pp.catch(function () {}); }
+      if (!fol.paused && Math.abs(fol.currentTime - lead.currentTime) > 0.12) {
+        try { fol.currentTime = lead.currentTime; } catch (e) {}
+      }
+    }
+
+    var t = lead ? lead.currentTime : 0;
     var tr = AU.poll(dt * 1000) || { voiced: false, midi: 0 };
     scoreFrame(t, dt, tr);
     drawLane(t, tr);
@@ -693,14 +860,14 @@
       hide(el.count);
     }
 
-    if (K.audio && K.audio.ended) finish('end');
+    if (lead && lead.ended) finish('end');
   }
 
   /* ---------------- 채점 ---------------- */
   function finish() {
     if (K.phase !== 'playing' && K.phase !== 'paused') return;
     K.phase = 'over';
-    try { if (K.audio) K.audio.pause(); } catch (e) {}
+    pauseAll();
     hide(el.count);
     hide(el.pauseScreen);
     showScore();
@@ -746,7 +913,8 @@
     el.kBestStart.textContent = K.best > 0 ? K.best + '점' : '아직 없음';
     hide(el.screen);
     show(el.scoreScreen);
-    if (global.innerHeight) { /* 레이아웃 강제 갱신 */ }
+    var sc = el.scoreScreen;
+    if (sc) { try { sc.scrollTop = 0; sc.scrollLeft = 0; } catch (e) {} }
     if (AU.ding) AU.ding();
   }
 
@@ -754,7 +922,7 @@
   function pause() {
     if (K.phase !== 'playing') return;
     K.phase = 'paused';
-    try { K.audio.pause(); } catch (e) {}
+    pauseAll();
     hide(el.count);
     show(el.pauseScreen);
   }
@@ -763,14 +931,15 @@
     hide(el.pauseScreen);
     K.lastTs = 0;
     K.phase = 'playing';
-    var p = K.audio.play();
-    if (p && p.catch) p.catch(function () {});
+    playAll();
   }
 
   /* ---------------- 초기화 ---------------- */
   function init() {
     K.best = loadBest();
+    K.mrOn = loadMROn();
     if (el.kBestStart) el.kBestStart.textContent = K.best > 0 ? K.best + '점' : '아직 없음';
+    setMR(K.mrOn, true);
 
     if (el.modeSelect) {
       el.modeSelect.addEventListener('click', function (e) {
@@ -828,13 +997,24 @@
       return {
         phase: K.phase,
         mr: K.mrOn,
-        mrGain: K.N ? K.N.mr.gain.value : null,
+        mrFailed: K.mrFailed,
+        mrGain: K.N ? K.N.gM.gain.value : null,
+        origGain: K.N ? K.N.gO.gain.value : null,
         time: K.audio ? K.audio.currentTime : 0,
+        mrTime: K.mr ? K.mr.currentTime : 0,
+        mrReady: K.mr ? K.mr.readyState : -1,
         duration: K.data ? K.data.duration : 0,
         note: K.live.note ? K.live.note.midi : null,
         liveMidi: K.live.midi,
         cents: K.live.cents,
         lyric: el.cur.textContent,
+        lyricIdx: K.lyricIdx,
+        sweep: (function () {
+          if (!K.chars || !K.chars.length) return null;
+          var s = 0, n = 0;
+          for (var i = 0; i < K.chars.length; i++) { if (K.chars[i]) { s += K.chars[i]._f || 0; n++; } }
+          return n ? Math.round(s / n) : null;
+        })(),
         offset: K.offset,
         stats: K.st ? { pw: K.st.pw, pwt: K.st.pwt, part: K.st.partWeight / (K.st.partTotal || 1) } : null,
         audioError: !!K.audioError

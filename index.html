@@ -143,15 +143,15 @@
         </div>
 
         <div class="how">
-          <div class="how-row"><span>📝</span><p>가사가 <b>노래에 맞춰</b> 넘어가요</p></div>
-          <div class="how-row"><span>🎙️</span><p>보컬 줄이기로 <b>MR처럼</b> 부를 수 있어요</p></div>
+          <div class="how-row"><span>📝</span><p>가사가 <b>노래에 맞춰</b> 넘어가고, <b>박자에 맞춰 색</b>이 채워져요</p></div>
+          <div class="how-row"><span>🎧</span><p>보컬을 분리해 뺀 <b>MR 반주</b>로 부를 수 있어요</p></div>
           <div class="how-row"><span>💯</span><p>음정·박자로 <b>100점 만점</b> 점수를 매겨요</p></div>
         </div>
 
-        <button class="switch-row" id="k-intro-mr" aria-pressed="false" role="switch">
+        <button class="switch-row" id="k-intro-mr" aria-pressed="true" role="switch">
           <span class="switch-copy">
-            <span class="switch-title">🎙️ 보컬 줄이기 (MR)</span>
-            <span class="switch-desc">가운데 보컬만 살짝 줄여요 · 부르는 중에도 바꿀 수 있어요</span>
+            <span class="switch-title">🎧 MR 반주 (보컬 제거)</span>
+            <span class="switch-desc">보컬 뺀 반주만 재생해요 · 부르는 중에 원곡과 전환돼요</span>
           </span>
           <span class="switch" aria-hidden="true"><span class="knob"></span></span>
         </button>
@@ -162,7 +162,7 @@
 
         <button class="btn-primary" id="k-start">마이크 켜고 노래하기</button>
         <p class="start-msg hidden" id="k-start-msg"></p>
-        <p class="fine">이어폰을 끼면 보컬 줄이기(MR)가 훨씬 잘 들려요</p>
+        <p class="fine">MR 반주는 Spleeter로 보컬을 분리해 만든 음원이에요 · 이어폰을 끼면 더 잘 들려요</p>
       </div>
     </div>
   </section>
@@ -207,13 +207,13 @@
         <b>Hug me</b>
         <span>민규 · 자작곡</span>
       </div>
-      <button class="pill-btn" id="k-mr" aria-pressed="false" aria-label="보컬 줄이기 전환">🎙️ 원곡</button>
+      <button class="pill-btn" id="k-mr" aria-pressed="true" aria-label="MR 반주 / 원곡 전환">🎧 MR</button>
       <button class="icon-btn" id="k-pause" aria-label="일시정지">❚❚</button>
     </div>
 
     <div class="k-lyrics" id="k-lyrics">
       <p class="k-line prev" id="k-prev"></p>
-      <p class="k-line cur" id="k-cur">잠시 후 시작해요</p>
+      <p class="k-line cur intro" id="k-cur">♪ 간주 중 · 첫 가사: 스타벅스 창가에 앉아</p>
       <p class="k-line next" id="k-next"></p>
     </div>
 

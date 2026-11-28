@@ -21,17 +21,25 @@ html, body {
   overflow: hidden;
   background: #170d07;
   color: var(--cream);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR",
     "Malgun Gothic", "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
   user-select: none;
   -webkit-user-select: none;
+  touch-action: manipulation;
 }
 
 #app {
   position: fixed;
-  inset: 0;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 100%;
+  height: 100dvh;          /* 주소창이 보일 때 실제 보이는 높이에 맞춘다 */
+  max-height: 100dvh;
   overflow: hidden;
   background: #170d07;
 }
@@ -53,6 +61,7 @@ canvas#game {
   inset: 0;
   z-index: 20;
   overflow-y: auto;
+  overflow-x: hidden;      /* 가로로 밀려 잘리는 일이 없도록 */
   -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
@@ -64,6 +73,7 @@ canvas#game {
   background: rgba(20, 11, 6, 0.72);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
+  align-items: center;
   justify-content: center;
 }
 
@@ -272,14 +282,17 @@ canvas#game {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   font-size: 12px;
   font-weight: 700;
   color: rgba(120, 80, 50, 0.72);
   padding: 2px 3px 9px;
+  min-width: 0;
 }
 
 .best-row b {
-  min-width: 46px;
+  flex: none;
+  min-width: 0;
   padding: 4px 11px;
   border-radius: 999px;
   background: rgba(255, 176, 88, 0.22);
@@ -287,6 +300,7 @@ canvas#game {
   font-size: 14px;
   font-weight: 900;
   text-align: center;
+  white-space: nowrap;
 }
 
 .btn-primary {
@@ -454,11 +468,12 @@ canvas#game {
 .over-wrap {
   margin: auto;
   width: 100%;
-  max-width: 400px;
+  max-width: min(400px, 100%);
+  min-width: 0;
   padding: 10px 0;
 }
 
-.over-card { text-align: center; padding: 20px 18px 16px; }
+.over-card { text-align: center; padding: 20px 16px 16px; width: 100%; max-width: 100%; }
 
 .over-emoji {
   font-size: 40px;
@@ -498,7 +513,7 @@ canvas#game {
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   margin: 0 0 12px;
 }
@@ -638,11 +653,12 @@ canvas#game {
 /* ================= 노래방 화면 ================= */
 #screen-karaoke {
   z-index: 30;
-  padding: calc(10px + env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom));
+  padding: calc(8px + env(safe-area-inset-top)) 12px calc(8px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
   justify-content: flex-start;
-  gap: 8px;
+  gap: 7px;
   overflow: hidden;
-  justify-content: space-between;
   background:
     radial-gradient(120% 50% at 50% 0%, rgba(255, 168, 90, 0.16) 0%, rgba(255, 150, 70, 0) 62%),
     linear-gradient(178deg, #241610 0%, #2f1c12 45%, #170d08 100%);
@@ -686,34 +702,81 @@ canvas#game {
   box-shadow: 0 4px 12px rgba(240, 140, 50, 0.4);
 }
 
-/* 가사 */
+/* 가사 — 항상 보이는 자막 판 */
 .k-lyrics {
   flex: none;
-  min-height: 126px;
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
+  gap: 5px;
+  min-height: 116px;
+  max-height: 156px;
+  padding: 10px 12px;
   text-align: center;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255, 205, 155, 0.10) 0%, rgba(255, 170, 110, 0.045) 100%);
+  border: 1px solid rgba(255, 200, 150, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 230, 200, 0.10);
+  overflow: hidden;
 }
-.k-line { margin: 0; letter-spacing: -0.6px; transition: opacity 0.2s ease, transform 0.2s ease; }
+.k-line {
+  margin: 0;
+  width: 100%;
+  letter-spacing: -0.6px;
+  overflow-wrap: break-word;
+  word-break: keep-all;
+}
 .k-line.prev, .k-line.next {
   font-size: 13px;
   font-weight: 700;
-  color: rgba(255, 220, 185, 0.38);
-  line-height: 1.35;
-  min-height: 18px;
+  color: rgba(255, 224, 192, 0.46);
+  line-height: 1.3;
+  min-height: 17px;
+  max-height: 1.3em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .k-line.cur {
   font-size: 22px;
   font-weight: 900;
-  line-height: 1.35;
+  line-height: 1.32;
   color: #ffe1b6;
-  text-shadow: 0 2px 12px rgba(255, 150, 60, 0.35);
+  text-shadow: 0 2px 14px rgba(255, 150, 60, 0.35);
   min-height: 30px;
+  max-height: 2.7em;
+  overflow: hidden;
 }
+.k-line.cur.intro {
+  font-size: 15px;
+  font-weight: 800;
+  color: rgba(255, 226, 190, 0.82);
+  letter-spacing: -0.3px;
+  text-shadow: 0 2px 12px rgba(255, 150, 60, 0.25);
+}
+
+/* 노래방 자막 색 채우기(progress sweep) — 글자 하나하나가 진행도에 맞춰 물든다 */
+.k-line.cur .ch {
+  color: rgba(255, 226, 196, 0.40);
+  transition: none;
+}
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .k-line.cur .ch {
+    background-image: linear-gradient(90deg,
+      #fff8ea 0%,
+      #ffd48f 34%,
+      #ff9f3f var(--f, 0%),
+      rgba(255, 226, 196, 0.40) var(--f, 0%),
+      rgba(255, 226, 196, 0.40) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: none;
+  }
+}
+.k-line.cur .ch.lit { text-shadow: none; }
 .k-line.cur.dim { color: rgba(255, 220, 185, 0.45); font-size: 15px; }
 
 /* 지금 음 / 피드백 */
@@ -745,8 +808,8 @@ canvas#game {
 /* 음정 트랙 */
 .k-lane-wrap {
   flex: 1 1 auto;
-  min-height: 168px;
-  max-height: 340px;
+  min-height: 120px;
+  max-height: 460px;
   border-radius: 18px;
   overflow: hidden;
   border: 1px solid rgba(255, 190, 140, 0.16);
@@ -840,7 +903,19 @@ canvas#game {
 @media (max-height: 700px) {
   .k-line.cur { font-size: 19px; }
   .k-line.prev, .k-line.next { font-size: 12px; }
-  .k-lyrics { min-height: 112px; }
-  .k-lane-wrap { min-height: 132px; }
+  .k-lyrics { min-height: 104px; padding: 8px 10px; }
+  .k-lane-wrap { min-height: 104px; }
   .k-count span { font-size: 74px; }
+}
+
+@media (max-height: 600px) {
+  #screen-karaoke { gap: 5px; padding-top: calc(6px + env(safe-area-inset-top)); }
+  .k-line.cur { font-size: 17px; }
+  .k-line.prev, .k-line.next { font-size: 11px; }
+  .k-lyrics { min-height: 88px; gap: 3px; }
+  .k-lane-wrap { min-height: 84px; }
+  .k-now { height: 19px; font-size: 10px; }
+  .over-card { padding: 16px 14px 13px; }
+  .over-score span { font-size: 44px; }
+  .k-grade { font-size: 44px; }
 }
