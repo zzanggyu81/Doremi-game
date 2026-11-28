@@ -18,7 +18,7 @@
     hard: { key: 'hard', name: '도전', speed: 256, gap: 138, spacing: 306 }
   };
 
-  var DEFAULT_SETTINGS = { mode: 'mic', rangeKey: 'low', diffKey: 'normal', guide: true };
+  var DEFAULT_SETTINGS = { mode: 'mic', rangeKey: 'low', diffKey: 'normal', guide: true, bgm: true };
   var STORE_KEY = 'doremi.settings.v1';
   var BEST_KEY = 'doremi.best.v1';
 
@@ -41,6 +41,7 @@
     rangeChips: document.getElementById('range-chips'),
     diffChips: document.getElementById('diff-chips'),
     guideToggle: document.getElementById('guide-toggle'),
+    bgmToggle: document.getElementById('bgm-toggle'),
     bestStart: document.getElementById('best-start'),
     btnStart: document.getElementById('btn-start'),
     startMsg: document.getElementById('start-msg'),
@@ -55,6 +56,7 @@
     btnHome: document.getElementById('btn-home'),
     btnPause: document.getElementById('btn-pause'),
     btnMute: document.getElementById('btn-mute'),
+    btnBgm: document.getElementById('btn-bgm'),
     btnResume: document.getElementById('btn-resume'),
     btnQuit: document.getElementById('btn-quit'),
     pauseSub: document.getElementById('pause-sub')
@@ -71,6 +73,7 @@
     rangeKey: settings.rangeKey,
     diffKey: settings.diffKey,
     guide: settings.guide,
+    bgm: settings.bgm,
     score: 0,
     combo: 0,
     maxCombo: 0,
@@ -110,6 +113,7 @@
           if (RANGES[o.rangeKey]) s.rangeKey = o.rangeKey;
           if (DIFFS[o.diffKey]) s.diffKey = o.diffKey;
           if (typeof o.guide === 'boolean') s.guide = o.guide;
+          if (typeof o.bgm === 'boolean') s.bgm = o.bgm;
         }
       }
     } catch (e) {}
@@ -118,7 +122,7 @@
   function saveSettings() {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify({
-        mode: state.mode, rangeKey: state.rangeKey, diffKey: state.diffKey, guide: state.guide
+        mode: state.mode, rangeKey: state.rangeKey, diffKey: state.diffKey, guide: state.guide, bgm: state.bgm
       }));
     } catch (e) {}
   }
@@ -233,6 +237,9 @@
     paintChips(el.rangeChips, state.rangeKey);
     paintChips(el.diffChips, state.diffKey);
     el.guideToggle.setAttribute('aria-pressed', state.guide ? 'true' : 'false');
+    el.bgmToggle.setAttribute('aria-pressed', state.bgm ? 'true' : 'false');
+    el.btnBgm.setAttribute('aria-pressed', state.bgm ? 'true' : 'false');
+    el.btnBgm.setAttribute('aria-label', state.bgm ? '피아노 반주 끄기' : '피아노 반주 켜기');
     el.bestStart.textContent = best > 0 ? best + '점' : '아직 없음';
     el.btnStart.textContent = state.mode === 'mic' ? '마이크 켜고 시작' : '터치로 시작';
     el.nowNote.classList.toggle('hidden', state.mode !== 'mic');
@@ -275,9 +282,28 @@
     el.btnMute.textContent = AU.muted ? '🔇' : '🔊';
   });
 
+  /** 피아노 반주 켜기/끄기 (시작 화면·HUD 공통) */
+  function setBgm(on) {
+    state.bgm = !!on;
+    saveSettings();
+    syncUI();
+    if (state.bgm) {
+      if (state.phase === 'playing' || state.phase === 'countdown' || state.phase === 'paused') {
+        AU.bgmStart();
+      } else {
+        AU.bgmPreview();
+      }
+    } else {
+      AU.bgmStop();
+    }
+  }
+
+  el.bgmToggle.addEventListener('click', function () { setBgm(!state.bgm); });
+  el.btnBgm.addEventListener('click', function () { setBgm(!state.bgm); });
+
   /* ---------------- 게임 시작 ---------------- */
   function startGame() {
-    if (state.guide) AU.ensure();
+    AU.ensure();
     var ready;
     if (state.mode === 'mic') {
       el.btnStart.disabled = true;
@@ -311,6 +337,8 @@
   function beginRound() {
     AU.ensure();
     AU.resetTracker();
+    AU.setDuck(false);
+    if (state.bgm) AU.bgmStart(); else AU.bgmStop();
     state.roundTime = 0;
     state.score = 0;
     state.combo = 0;
@@ -407,6 +435,7 @@
     if (state.phase === 'over') return;
     state.phase = 'over';
     state.shake = 1;
+    AU.setDuck(false);
     state.flash = 0.75;
     state.ball.face = 'dead';
     state.ball.faceT = 0;
@@ -488,6 +517,7 @@
     if (state.phase !== 'playing') return;
     state.phase = 'paused';
     state.pointer.active = false;
+    AU.setDuck(false);
     el.pauseSub.textContent = '지금 ' + state.score + '점 · 이어서 해요';
     show(el.pauseScreen);
   }
@@ -506,6 +536,7 @@
     state.floats = [];
     AU.stopMic();          // 설정 화면으로 나가면 마이크를 끔
     AU.resetTracker();
+    AU.bgmStop();
     hide(el.hud);
     clearToast();
     syncUI();
@@ -522,6 +553,7 @@
     state.startedAt = 0;
     AU.stopMic();
     AU.resetTracker();
+    AU.bgmStop();
     hide(el.hud);
     syncUI();
     setScreen('start');
@@ -563,6 +595,8 @@
         AU.poll(dt * 1000);
         var t = AU.tracker;
         if (t.midi != null) target = normFromPitch(t.midi);
+        // 내가 소리 내는 동안엔 반주를 걸어둔 채로 살짝 눌러줌
+        AU.setDuck(state.phase === 'playing' && t.voiced && t.level > 0.10);
         // 소리가 끊겨도 마지막 위치 유지 (뚝 떨어지지 않게)
       }
       if (target != null && state.phase !== 'over') {
@@ -1270,6 +1304,7 @@
     resume: resumeGame,
     endGame: endGame,
     setMode: function (m) { state.mode = m; syncUI(); },
+    setBgm: setBgm,
     yForNorm: yForNorm,
     inset: insetRange,
     forceNextGap: function (y) { if (state.obstacles[0]) state.obstacles[0].gapY = y; },

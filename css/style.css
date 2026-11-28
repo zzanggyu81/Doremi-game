@@ -423,6 +423,8 @@ canvas#game {
 
 .icon-btn:active { background: rgba(60, 35, 18, 0.7); }
 
+.icon-btn[aria-pressed="false"] { opacity: 0.45; }
+
 /* ---------- 힌트 ---------- */
 .hint {
   position: absolute;
@@ -546,6 +548,17 @@ canvas#game {
   .chip .d { display: none; }
   .copy, .how-row:nth-child(3) { display: none; }
   .best-row { padding-bottom: 7px; }
+}
+
+/* 아주 낮은 화면: 시작 버튼까지 한 번에 보이도록 */
+@media (max-height: 700px) {
+  .switch-row { padding: 7px 11px; margin-bottom: 7px; }
+  .switch-title { font-size: 12px; }
+  .switch-desc { font-size: 9.5px; }
+  .how { padding: 7px 9px; margin-bottom: 8px; }
+  .chip { padding: 6px 4px 5px; }
+  .btn-primary { padding: 12px; font-size: 16px; }
+  .hero { margin-bottom: 7px; }
 }
 
 @media (max-height: 620px) {

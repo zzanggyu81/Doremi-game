@@ -24,6 +24,7 @@
       <div class="now-note hidden" id="now-note">지금 <b id="now-note-name">—</b></div>
     </div>
     <div class="hud-right">
+      <button class="icon-btn" id="btn-bgm" aria-label="피아노 반주 켜기/끄기" aria-pressed="true">🎹</button>
       <button class="icon-btn" id="btn-mute" aria-label="소리 켜기/끄기">🔊</button>
       <button class="icon-btn" id="btn-pause" aria-label="일시정지">❚❚</button>
     </div>
@@ -93,6 +94,14 @@
           <span class="switch-copy">
             <span class="switch-title">피아노 가이드음</span>
             <span class="switch-desc">다음 구멍의 목표음을 살짝 들려줘요</span>
+          </span>
+          <span class="switch" aria-hidden="true"><span class="knob"></span></span>
+        </button>
+
+        <button class="switch-row" id="bgm-toggle" aria-pressed="true" role="switch">
+          <span class="switch-copy">
+            <span class="switch-title">🎹 피아노 반주</span>
+            <span class="switch-desc">잔잔한 코드 반주가 게임 내내 흐르러요</span>
           </span>
           <span class="switch" aria-hidden="true"><span class="knob"></span></span>
         </button>
