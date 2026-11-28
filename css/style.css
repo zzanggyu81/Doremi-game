@@ -817,6 +817,7 @@ canvas#game {
 }
 
 /* 점수판 */
+#screen-k-score, #screen-k-pause { z-index: 40; }
 .k-score-card { text-align: center; }
 .k-grade {
   font-size: 54px;
