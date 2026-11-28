@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#2a1a10" />
+<meta name="description" content="목소리 높낮이로 도레미 구멍을 통과하는 음정 게임" />
+<title>도레미 음정 게임 🎤</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23ff9a45'/%3E%3Ccircle cx='23' cy='27' r='6' fill='%23fff'/%3E%3Ccircle cx='41' cy='27' r='6' fill='%23fff'/%3E%3Ccircle cx='23' cy='28' r='3' fill='%233a1d08'/%3E%3Ccircle cx='41' cy='28' r='3' fill='%233a1d08'/%3E%3Cpath d='M22 41q10 8 20 0' stroke='%235a2a08' stroke-width='3.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div id="app">
+  <canvas id="game"></canvas>
+
+  <!-- 인게임 HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-left">
+      <div class="score-box">
+        <span class="score-num" id="score">0</span>
+        <span class="score-label">점</span>
+      </div>
+      <div class="combo-line" id="combo-line"><span id="combo">0</span> 연속</div>
+      <div class="now-note hidden" id="now-note">지금 <b id="now-note-name">—</b></div>
+    </div>
+    <div class="hud-right">
+      <button class="icon-btn" id="btn-mute" aria-label="소리 켜기/끄기">🔊</button>
+      <button class="icon-btn" id="btn-pause" aria-label="일시정지">❚❚</button>
+    </div>
+  </div>
+
+  <div id="hint" class="hint hidden"></div>
+
+  <!-- 시작 / 설정 -->
+  <section id="screen-start" class="screen">
+    <div class="start-wrap">
+      <header class="hero">
+        <div class="hero-badge">🎤 도레미 음정 게임</div>
+        <h1>목소리로<br /><span>구멍을 통과해!</span></h1>
+        <p class="hero-sub">구멍에 적힌 계이름을 내면 공이 그 높이로 떠올라요.</p>
+      </header>
+
+      <div class="card">
+        <div class="how">
+          <div class="how-row"><span>🎤</span><p>낮게~ 높게~ 소리 내면 공이 따라 움직여요</p></div>
+          <div class="how-row"><span>🕳️</span><p>구멍의 <b>Sol</b>을 정확히 내면 <b>정확 보너스</b></p></div>
+          <div class="how-row"><span>👆</span><p>버스처럼 조용한 곳에선 터치 모드로</p></div>
+        </div>
+
+        <div class="field">
+          <div class="field-label">조작 모드</div>
+          <div class="chips" id="mode-chips">
+            <button class="chip" data-v="mic" aria-pressed="true">
+              <span class="t">🎤 마이크</span><span class="d">목소리로 조절</span>
+            </button>
+            <button class="chip" data-v="touch" aria-pressed="false">
+              <span class="t">👆 터치</span><span class="d">조용히 플레이</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label">음역대 <span class="field-note">무리 안 가는 높이로</span></div>
+          <div class="chips" id="range-chips">
+            <button class="chip" data-v="low" aria-pressed="true">
+              <span class="t">저음</span><span class="d">C3~C4 · 편함</span>
+            </button>
+            <button class="chip" data-v="mid" aria-pressed="false">
+              <span class="t">중음</span><span class="d">G3~G4</span>
+            </button>
+            <button class="chip" data-v="high" aria-pressed="false">
+              <span class="t">고음</span><span class="d">C4~C5 · 조심</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label">난이도</div>
+          <div class="chips" id="diff-chips">
+            <button class="chip" data-v="easy" aria-pressed="false">
+              <span class="t">여유</span><span class="d">느리고 넓게</span>
+            </button>
+            <button class="chip" data-v="normal" aria-pressed="true">
+              <span class="t">보통</span><span class="d">적당한 속도</span>
+            </button>
+            <button class="chip" data-v="hard" aria-pressed="false">
+              <span class="t">도전</span><span class="d">빠르고 좁게</span>
+            </button>
+          </div>
+        </div>
+
+        <button class="switch-row" id="guide-toggle" aria-pressed="true" role="switch">
+          <span class="switch-copy">
+            <span class="switch-title">피아노 가이드음</span>
+            <span class="switch-desc">다음 구멍의 목표음을 살짝 들려줘요</span>
+          </span>
+          <span class="switch" aria-hidden="true"><span class="knob"></span></span>
+        </button>
+
+        <div class="best-row">
+          <span>최고 점수</span><b id="best-start">0</b>
+        </div>
+
+        <button class="btn-primary" id="btn-start">마이크 켜고 시작</button>
+        <p class="start-msg hidden" id="start-msg"></p>
+        <p class="fine">무리하지 말고 편한 음으로 ’아~’ · 소리는 기기 밖으로 나가지 않아요</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 게임 오버 -->
+  <section id="screen-over" class="screen overlay hidden">
+    <div class="over-wrap">
+      <div class="card over-card">
+        <div class="over-emoji" id="over-emoji">😵</div>
+        <h2 class="over-title">게임 끝!</h2>
+        <div class="over-score"><span id="final-score">0</span><small>점</small></div>
+        <div class="over-sub" id="over-sub">최고 점수 0</div>
+        <div class="stats">
+          <div class="stat"><span id="st-pass">0</span><small>통과</small></div>
+          <div class="stat"><span id="st-perfect">0</span><small>정확</small></div>
+          <div class="stat"><span id="st-combo">0</span><small>최대 연속</small></div>
+        </div>
+        <p class="over-tip" id="final-tip"></p>
+        <button class="btn-primary" id="btn-again">다시 하기</button>
+        <button class="btn-ghost" id="btn-home">설정으로</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 일시정지 -->
+  <section id="screen-pause" class="screen overlay hidden">
+    <div class="over-wrap">
+      <div class="card over-card small">
+        <h2 class="over-title">잠깐 쉬는 중</h2>
+        <p class="pause-sub" id="pause-sub">숨 한 번 고르고 이어서 해요</p>
+        <button class="btn-primary" id="btn-resume">계속하기</button>
+        <button class="btn-ghost" id="btn-quit">그만하기</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="js/pitch.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
