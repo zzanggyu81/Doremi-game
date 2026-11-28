@@ -14,8 +14,10 @@ python3 -m http.server 8080
 # → http://localhost:8080
 ```
 
-휴대폰에서 열려면 같은 Wi‑Fi에서 `http://<PC-IP>:8080` 으로 접속하거나,
-GitHub Pages 같은 https 정적 호스팅에 올리면 됩니다. (배포는 아직 하지 않음)
+휴대폰에서 바로 플레이: **https://zzanggyu81.github.io/Doremi-game/**
+(GitHub Pages, https라서 마이크 모드도 그대로 동작합니다.)
+
+로컬에서 열려면 같은 Wi‑Fi에서 `http://<PC-IP>:8080` 으로 접속해도 됩니다.
 
 ## 조작
 
