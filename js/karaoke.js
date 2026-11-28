@@ -122,13 +122,15 @@
     a.setAttribute('playsinline', '');
     a.setAttribute('webkit-playsinline', '');
     a.src = src;
-    a.style.position = 'fixed';
-    a.style.left = '-9999px';
+    // 화면 밖에 두지 않고 1px 투명으로 둔다 — 큰 음수 좌표는 모바일에서 가로 스크롤 영역을 만들 수 있다
+    a.style.position = 'absolute';
+    a.style.left = '0';
     a.style.top = '0';
     a.style.width = '1px';
     a.style.height = '1px';
     a.style.opacity = '0';
     a.style.pointerEvents = 'none';
+    a.setAttribute('aria-hidden', 'true');
     document.body.appendChild(a);
     return a;
   }
